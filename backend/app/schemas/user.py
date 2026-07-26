@@ -12,6 +12,8 @@ class UserCreate(BaseModel):
 class UserLogin(BaseModel):
     username: str
     password: str
+    # Opaque "remember this device" token; when valid it skips the TOTP step only.
+    device_token: Optional[str] = None
 
 
 class UserResponse(BaseModel):
@@ -55,6 +57,9 @@ class LoginResponse(BaseModel):
     token_type: str = "bearer"
     totp_required: bool = False
     partial_token: Optional[str] = None
+    # Set when a trusted device token was accepted, so the client can highlight
+    # the matching row in the device list.
+    device_id: Optional[int] = None
 
 
 class TotpSetupResponse(BaseModel):
@@ -74,6 +79,26 @@ class TotpDisableRequest(BaseModel):
 class TotpVerifyRequest(BaseModel):
     partial_token: str
     code: str
+    # When true, issue a trusted-device token so this browser can skip TOTP next time.
+    remember_device: bool = False
+
+
+class TotpVerifyResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    device_token: Optional[str] = None
+    device_id: Optional[int] = None
+    device_expires_at: Optional[datetime] = None
+
+
+class TrustedDeviceResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    label: Optional[str] = None
+    expires_at: datetime
+    last_used_at: Optional[datetime] = None
+    created_at: datetime
 
 
 class ChangePasswordRequest(BaseModel):

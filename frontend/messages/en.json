@@ -30,7 +30,9 @@
     "totpCode": "Authentication code",
     "totpVerify": "Verify",
     "totpInvalid": "Invalid code. Please try again.",
-    "backToLogin": "Back to login"
+    "backToLogin": "Back to login",
+    "rememberDevice": "Remember this device",
+    "rememberDeviceHint": "Skip the 6-digit code on this browser for 60 days. Your password is still required at every login."
   },
   "settings": {
     "title": "Settings",
@@ -54,7 +56,6 @@
     "invalidPassword": "Invalid password.",
     "changePasswordTitle": "Change password",
     "changePasswordDesc": "Update your account password.",
-    "currentPassword": "Current password",
     "newPassword": "New password",
     "confirmNewPassword": "Confirm new password",
     "changePassword": "Change password",
@@ -96,7 +97,20 @@
     "notifEmailHint": "Leave blank to use your account email.",
     "notifSave": "Save",
     "notifSaved": "Notification settings saved.",
-    "notifSaveFailed": "Failed to save notification settings."
+    "notifSaveFailed": "Failed to save notification settings.",
+    "devicesTitle": "Trusted devices",
+    "devicesDesc": "Browsers allowed to skip the 6-digit code at login. The password is always required.",
+    "devicesLoading": "Loading devices…",
+    "devicesEmpty": "No trusted device. Tick “Remember this device” at your next login.",
+    "devicesUnknown": "Unknown device",
+    "devicesCurrent": "This device",
+    "devicesExpires": "Expires {date}",
+    "devicesLastUsed": "last used {date}",
+    "devicesRevoke": "Revoke",
+    "devicesRevokeAll": "Revoke all",
+    "deviceRevoked": "Device revoked",
+    "devicesRevokedAll": "All devices revoked",
+    "devicesError": "Could not update trusted devices"
   },
   "notes": {
     "myNotes": "My Notes",

@@ -1,24 +1,76 @@
 import api from './api';
-import { LoginResponse, TokenResponse, TotpSetupData, User } from './types';
+import { LoginResponse, TokenResponse, TotpSetupData, TotpVerifyResponse, TrustedDevice, User } from './types';
+
+const DEVICE_TOKEN_KEY = 'device_token';
+const DEVICE_ID_KEY = 'device_id';
+
+export function getDeviceToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem(DEVICE_TOKEN_KEY);
+}
+
+export function getDeviceId(): number | null {
+  if (typeof window === 'undefined') return null;
+  const raw = localStorage.getItem(DEVICE_ID_KEY);
+  return raw ? Number(raw) : null;
+}
+
+/** Forget this browser's trust locally (used after revoking it server-side). */
+export function clearDeviceToken(): void {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem(DEVICE_TOKEN_KEY);
+  localStorage.removeItem(DEVICE_ID_KEY);
+}
 
 export async function login(username: string, password: string): Promise<LoginResponse> {
-  const response = await api.post<LoginResponse>('/api/auth/login', { username, password });
+  const response = await api.post<LoginResponse>('/api/auth/login', {
+    username,
+    password,
+    device_token: getDeviceToken(),
+  });
   if (!response.data.totp_required && response.data.access_token) {
     if (typeof window !== 'undefined') {
       localStorage.setItem('access_token', response.data.access_token);
+      if (response.data.device_id) {
+        localStorage.setItem(DEVICE_ID_KEY, String(response.data.device_id));
+      }
     }
   }
   return response.data;
 }
 
-export async function verifyTotp(partialToken: string, code: string): Promise<void> {
-  const response = await api.post<TokenResponse>('/api/auth/totp/verify', {
+export async function verifyTotp(
+  partialToken: string,
+  code: string,
+  rememberDevice = false,
+): Promise<void> {
+  const response = await api.post<TotpVerifyResponse>('/api/auth/totp/verify', {
     partial_token: partialToken,
     code,
+    remember_device: rememberDevice,
   });
   if (typeof window !== 'undefined') {
     localStorage.setItem('access_token', response.data.access_token);
+    if (response.data.device_token && response.data.device_id) {
+      localStorage.setItem(DEVICE_TOKEN_KEY, response.data.device_token);
+      localStorage.setItem(DEVICE_ID_KEY, String(response.data.device_id));
+    }
   }
+}
+
+export async function listTrustedDevices(): Promise<TrustedDevice[]> {
+  const response = await api.get<TrustedDevice[]>('/api/auth/me/devices');
+  return response.data;
+}
+
+export async function revokeTrustedDevice(deviceId: number): Promise<void> {
+  await api.delete(`/api/auth/me/devices/${deviceId}`);
+  if (getDeviceId() === deviceId) clearDeviceToken();
+}
+
+export async function revokeAllTrustedDevices(): Promise<void> {
+  await api.delete('/api/auth/me/devices');
+  clearDeviceToken();
 }
 
 export async function setupTotp(): Promise<TotpSetupData> {
@@ -32,10 +84,12 @@ export async function enableTotp(secret: string, code: string): Promise<void> {
 
 export async function disableTotp(password: string): Promise<void> {
   await api.post('/api/auth/totp/disable', { password });
+  clearDeviceToken(); // server drops every trusted device along with 2FA
 }
 
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
   await api.post('/api/auth/change-password', { current_password: currentPassword, new_password: newPassword });
+  clearDeviceToken(); // server revokes every trusted device on password change
 }
 
 export async function register(username: string, email: string, password: string): Promise<string> {
@@ -54,6 +108,8 @@ export async function getMe(): Promise<User> {
 
 export function logout(): void {
   if (typeof window !== 'undefined') {
+    // The device token deliberately survives logout — that is what lets the next
+    // login skip the TOTP step. Revoke it from Settings → trusted devices.
     localStorage.removeItem('access_token');
   }
 }

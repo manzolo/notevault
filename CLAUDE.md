@@ -82,6 +82,8 @@ In production, browser traffic hits Nginx Proxy Manager → frontend:3000. The f
 
 **Calendar Export Preferences:** User model has `ical_include_events`, `ical_include_tasks`, `ical_include_journal`, `ical_include_field_dates` (migration 038). `PATCH /api/auth/me/calendar-export` endpoint allows granular toggle of export categories (default True for backward compat).
 
+**Trusted devices (2FA):** `POST /api/auth/totp/verify` accepts `remember_device`; when true it mints an opaque token (stored SHA-256-hashed in `trusted_devices`, migration 042) that `POST /api/auth/login` accepts via `device_token` to skip **only** the TOTP step — the password is always verified first. Expiry slides on each use (`TRUSTED_DEVICE_EXPIRE_DAYS`, default 60). Devices are listed/revoked at `GET|DELETE /api/auth/me/devices[/{id}]`, and every device is revoked on password change and on TOTP disable. The frontend keeps `device_token` in localStorage and deliberately **preserves it across logout**.
+
 **Secrets encryption:** `MASTER_KEY` env var → `master_key_bytes` (32B) → `AESGCM`. Changing `MASTER_KEY` makes all existing secrets unreadable.
 
 ### Frontend (`frontend/`)
@@ -117,6 +119,8 @@ Migrations in `backend/app/database/migrations/versions/`. Numbered `00N_descrip
 |-----|-------|
 | `SECRET_KEY` | JWT signing key (base64, 32B); generate with `make keygen` |
 | `MASTER_KEY` | AES-256-GCM master key (base64, 32B); changing it breaks existing secrets |
+| `ACCESS_TOKEN_EXPIRE_DAYS` | JWT lifetime, default `7`; when it lapses the browser re-authenticates from scratch |
+| `TRUSTED_DEVICE_EXPIRE_DAYS` | "Remember this device" window, default `60`; `0` disables the feature |
 | `CORS_ORIGINS` | Comma-separated list (e.g. `http://localhost:3000,https://notevault.lan`) |
 | `NEXT_PUBLIC_API_URL` | Baked at build time; defaults to `''` (same-origin, domain-agnostic); only set for cross-origin setups |
 | `BACKEND_INTERNAL_URL` | Runtime Next.js rewrite target; default `http://notevault-backend:8000` |

@@ -5,10 +5,15 @@ import { useTranslations } from 'next-intl';
 import { QRCodeSVG } from 'qrcode.react';
 import toast from 'react-hot-toast';
 import { useAuth } from '@/hooks/useAuth';
-import { setupTotp, enableTotp, disableTotp, changePassword } from '@/lib/auth';
+import {
+  setupTotp, enableTotp, disableTotp, changePassword,
+  listTrustedDevices, revokeTrustedDevice, revokeAllTrustedDevices, getDeviceId,
+} from '@/lib/auth';
 import Button from '@/components/common/Button';
 import Input from '@/components/common/Input';
 import api from '@/lib/api';
+import { formatDate } from '@/lib/utils';
+import { TrustedDevice } from '@/lib/types';
 
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? 'dev';
 
@@ -49,6 +54,11 @@ export default function SettingsPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [changePasswordLoading, setChangePasswordLoading] = useState(false);
+
+  // Trusted devices state
+  const [devices, setDevices] = useState<TrustedDevice[]>([]);
+  const [devicesLoading, setDevicesLoading] = useState(false);
+  const [revokingId, setRevokingId] = useState<number | null>(null);
 
   // Notification settings state
   const [telegramChatId, setTelegramChatId] = useState('');
@@ -100,11 +110,51 @@ export default function SettingsPage() {
       await refresh();
       setShowDisable(false);
       setDisablePassword('');
+      setDevices([]);
       toast.success(t('disabledSuccess'));
     } catch {
       toast.error(t('invalidPassword'));
     } finally {
       setDisableLoading(false);
+    }
+  };
+
+  // ── Trusted devices ──
+  useEffect(() => {
+    if (!user?.totp_enabled) {
+      setDevices([]);
+      return;
+    }
+    setDevicesLoading(true);
+    listTrustedDevices()
+      .then(setDevices)
+      .catch(() => toast.error(t('devicesError')))
+      .finally(() => setDevicesLoading(false));
+  }, [user?.id, user?.totp_enabled]);
+
+  const handleRevokeDevice = async (deviceId: number) => {
+    setRevokingId(deviceId);
+    try {
+      await revokeTrustedDevice(deviceId);
+      setDevices((prev) => prev.filter((d) => d.id !== deviceId));
+      toast.success(t('deviceRevoked'));
+    } catch {
+      toast.error(t('devicesError'));
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  const handleRevokeAllDevices = async () => {
+    setRevokingId(-1);
+    try {
+      await revokeAllTrustedDevices();
+      setDevices([]);
+      toast.success(t('devicesRevokedAll'));
+    } catch {
+      toast.error(t('devicesError'));
+    } finally {
+      setRevokingId(null);
     }
   };
 
@@ -499,6 +549,62 @@ export default function SettingsPage() {
           </>
         )}
       </div>
+
+      {/* ── Trusted devices ── */}
+      {user.totp_enabled && (
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 mt-6">
+          <div className="flex items-start justify-between mb-4 gap-4">
+            <div>
+              <h2 className="text-lg font-semibold">{t('devicesTitle')}</h2>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{t('devicesDesc')}</p>
+            </div>
+            {devices.length > 0 && (
+              <Button
+                variant="ghost-danger"
+                onClick={handleRevokeAllDevices}
+                loading={revokingId === -1}
+              >
+                {t('devicesRevokeAll')}
+              </Button>
+            )}
+          </div>
+
+          {devicesLoading ? (
+            <p className="text-sm text-gray-500 dark:text-gray-400">{t('devicesLoading')}</p>
+          ) : devices.length === 0 ? (
+            <p className="text-sm text-gray-500 dark:text-gray-400">{t('devicesEmpty')}</p>
+          ) : (
+            <ul className="divide-y divide-gray-100 dark:divide-gray-700">
+              {devices.map((device) => (
+                <li key={device.id} className="flex items-center justify-between gap-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium truncate">
+                      {device.label || t('devicesUnknown')}
+                      {getDeviceId() === device.id && (
+                        <span className="ml-2 text-xs font-medium px-2 py-0.5 rounded-full bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+                          {t('devicesCurrent')}
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                      {t('devicesExpires', { date: formatDate(device.expires_at) })}
+                      {device.last_used_at &&
+                        ` · ${t('devicesLastUsed', { date: formatDate(device.last_used_at) })}`}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost-danger"
+                    onClick={() => handleRevokeDevice(device.id)}
+                    loading={revokingId === device.id}
+                  >
+                    {t('devicesRevoke')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {/* ── App version ── */}
       <div className="mt-6 text-center">

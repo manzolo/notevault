@@ -30,7 +30,9 @@
     "totpCode": "Codice di autenticazione",
     "totpVerify": "Verifica",
     "totpInvalid": "Codice non valido. Riprova.",
-    "backToLogin": "Torna al login"
+    "backToLogin": "Torna al login",
+    "rememberDevice": "Ricorda questo dispositivo",
+    "rememberDeviceHint": "Su questo browser non ti verrà chiesto il codice a 6 cifre per 60 giorni. La password resta obbligatoria a ogni accesso."
   },
   "settings": {
     "title": "Impostazioni",
@@ -54,7 +56,6 @@
     "invalidPassword": "Password non valida.",
     "changePasswordTitle": "Cambia password",
     "changePasswordDesc": "Aggiorna la password del tuo account.",
-    "currentPassword": "Password attuale",
     "newPassword": "Nuova password",
     "confirmNewPassword": "Conferma nuova password",
     "changePassword": "Cambia password",
@@ -96,7 +97,20 @@
     "notifEmailHint": "Lascia vuoto per usare l'email dell'account.",
     "notifSave": "Salva",
     "notifSaved": "Impostazioni notifiche salvate.",
-    "notifSaveFailed": "Impossibile salvare le impostazioni notifiche."
+    "notifSaveFailed": "Impossibile salvare le impostazioni notifiche.",
+    "devicesTitle": "Dispositivi fidati",
+    "devicesDesc": "Browser autorizzati a saltare il codice a 6 cifre al login. La password è sempre richiesta.",
+    "devicesLoading": "Caricamento dispositivi…",
+    "devicesEmpty": "Nessun dispositivo fidato. Spunta “Ricorda questo dispositivo” al prossimo accesso.",
+    "devicesUnknown": "Dispositivo sconosciuto",
+    "devicesCurrent": "Questo dispositivo",
+    "devicesExpires": "Scade il {date}",
+    "devicesLastUsed": "ultimo utilizzo {date}",
+    "devicesRevoke": "Revoca",
+    "devicesRevokeAll": "Revoca tutti",
+    "deviceRevoked": "Dispositivo revocato",
+    "devicesRevokedAll": "Tutti i dispositivi revocati",
+    "devicesError": "Impossibile aggiornare i dispositivi fidati"
   },
   "notes": {
     "myNotes": "Le mie Note",

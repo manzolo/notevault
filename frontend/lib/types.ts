@@ -281,6 +281,23 @@ export interface LoginResponse {
   token_type: string;
   totp_required: boolean;
   partial_token: string | null;
+  device_id?: number | null;
+}
+
+export interface TotpVerifyResponse {
+  access_token: string;
+  token_type: string;
+  device_token?: string | null;
+  device_id?: number | null;
+  device_expires_at?: string | null;
+}
+
+export interface TrustedDevice {
+  id: number;
+  label: string | null;
+  expires_at: string;
+  last_used_at: string | null;
+  created_at: string;
 }
 
 export interface TotpSetupData {

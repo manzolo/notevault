@@ -33,6 +33,9 @@ class Settings(BaseSettings):
 
     # TOTP — set TOTP_REQUIRED=false to disable 2FA enforcement (e.g. local dev)
     totp_required: bool = True
+    # Trusted devices — how long a "remember this device" token skips the TOTP step.
+    # The password is still required at every login; set to 0 to disable the feature.
+    trusted_device_expire_days: int = 60
 
     # Bookmarks — fetch favicon from origin/favicon.ico (off by default, privacy-preserving)
     favicon_fetch_enabled: bool = False

@@ -38,6 +38,22 @@ class User(Base):
     event_reminders = relationship("EventReminder", back_populates="user", cascade="all, delete-orphan")
     task_reminders = relationship("TaskReminder", back_populates="user", cascade="all, delete-orphan")
     notifications = relationship("Notification", back_populates="user", cascade="all, delete-orphan")
+    trusted_devices = relationship("TrustedDevice", back_populates="user", cascade="all, delete-orphan")
+
+
+class TrustedDevice(Base):
+    """A browser that may skip the TOTP step at login (password still required)."""
+    __tablename__ = "trusted_devices"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash = Column(String(64), nullable=False, unique=True, index=True)  # sha256 hex of the opaque token
+    label = Column(String(200), nullable=True)  # truncated User-Agent
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    user = relationship("User", back_populates="trusted_devices")
 
 
 class Category(Base):

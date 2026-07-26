@@ -22,6 +22,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [totpCode, setTotpCode] = useState('');
   const [partialToken, setPartialToken] = useState<string | null>(null);
+  const [rememberDevice, setRememberDevice] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleCredentials = async (e: React.FormEvent) => {
@@ -47,7 +48,7 @@ export default function LoginPage() {
     if (!partialToken) return;
     setLoading(true);
     try {
-      await verifyTotp(partialToken, totpCode);
+      await verifyTotp(partialToken, totpCode, rememberDevice);
       await refresh();
       router.push(`/${locale}/dashboard`);
     } catch {
@@ -110,6 +111,20 @@ export default function LoginPage() {
                 maxLength={6}
                 placeholder="000000"
               />
+              <label className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={rememberDevice}
+                  onChange={(e) => setRememberDevice(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-gray-300 dark:border-gray-600 text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>
+                  {t('rememberDevice')}
+                  <span className="block text-xs text-gray-400 dark:text-gray-500">
+                    {t('rememberDeviceHint')}
+                  </span>
+                </span>
+              </label>
               <Button variant="secondary" type="submit" loading={loading} className="w-full">
                 {loading ? t('loggingIn') : t('totpVerify')}
               </Button>

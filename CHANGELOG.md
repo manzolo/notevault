@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.16.15] - 2026-07-26
+### Added
+- 2FA: **"Remember this device"** checkbox on the TOTP step of the login form. A remembered browser skips the 6-digit code for 60 days (`TRUSTED_DEVICE_EXPIRE_DAYS`, `0` disables it) — the account password is still required at every login. The window slides forward on each use, so an actively used browser never asks again.
+- Settings: new **Trusted devices** section listing every remembered browser (label from the User-Agent, expiry, last use) with per-device and "revoke all" buttons. The current browser is badged.
+- New `trusted_devices` table (migration 042). Tokens are opaque, generated server-side and persisted only as a SHA-256 hash.
+- Trusted devices are revoked automatically on password change and when 2FA is disabled.
+- `ACCESS_TOKEN_EXPIRE_DAYS` (default `7`) is now documented in `.env.example` / `.env.prod.example`.
+### Changed
+- CI: bumped the deprecated Node 20 GitHub Actions to their latest majors.
+### Fixed
+- Deploy: dropped the redundant `alembic upgrade` from `deploy-update` (the entrypoint already runs migrations).
+
 ## [0.16.14] - 2026-06-21
 ### Added
 - Attachments: per-note **folder organization**. Create nested folders inside a note, drag attachments into them, and drag folders to reorder or nest (file-manager style). Folders start collapsed; subfolders render before files. New `attachment_folders` table (migrations 040 + 041) and `folder_id` on attachments.
