@@ -1,6 +1,9 @@
+import hashlib
+
 from fastapi import Request
 from slowapi import Limiter
 from app.security.auth import verify_token
+from app.security.pat import is_pat
 
 
 def _client_ip(request: Request) -> str:
@@ -14,10 +17,17 @@ def _client_ip(request: Request) -> str:
 
 
 def _user_id_key(request: Request) -> str:
-    """Rate-limit key: user ID from JWT Bearer token, fallback to real client IP."""
+    """Rate-limit key: user ID from JWT Bearer token, fallback to real client IP.
+
+    Personal access tokens are opaque (no user id readable without a DB lookup,
+    which this sync key func cannot do), so they are keyed by token hash.
+    """
     auth = request.headers.get("Authorization", "")
     if auth.startswith("Bearer "):
-        payload = verify_token(auth[7:])
+        token = auth[7:]
+        if is_pat(token):
+            return f"pat:{hashlib.sha256(token.encode()).hexdigest()[:16]}"
+        payload = verify_token(token)
         if payload and "sub" in payload:
             return f"user:{payload['sub']}"
     return _client_ip(request)

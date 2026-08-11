@@ -13,7 +13,7 @@ class AuditLoggingMiddleware:
     corrupts python-multipart's streaming parser for large file uploads.
     """
 
-    REDACT_PATHS = ["/secrets"]
+    REDACT_PATHS = ["/secrets", "/me/tokens"]
 
     def __init__(self, app):
         self.app = app

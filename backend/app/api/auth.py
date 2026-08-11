@@ -4,16 +4,18 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import delete, select
 from app.database.connection import get_db
-from app.models.database import TrustedDevice, User
+from app.models.database import PersonalAccessToken, TrustedDevice, User
 from app.schemas.user import (
     UserCreate, UserLogin, UserResponse, TokenResponse,
     LoginResponse, TotpSetupResponse, TotpEnableRequest,
     TotpDisableRequest, TotpVerifyRequest, TotpVerifyResponse,
     TrustedDeviceResponse, ChangePasswordRequest,
+    PatCreateRequest, PatCreateResponse, PatResponse,
     UserNotificationUpdate, UserCalendarExportUpdate,
 )
 from app.security.auth import hash_password, verify_password, create_access_token, verify_token
-from app.security.dependencies import get_current_user
+from app.security.dependencies import get_current_user, get_current_user_session_only
+from app.security.pat import generate_pat, hash_pat, pat_display_prefix, pat_expiry
 from app.security.rate_limit import limiter
 from app.security.totp import (
     generate_totp_secret, get_totp_uri,
@@ -28,6 +30,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 settings = get_settings()
 
 _PARTIAL_TOKEN_TTL = timedelta(minutes=5)
+MAX_PATS_PER_USER = 25
 
 
 async def _purge_expired_devices(db: AsyncSession, user_id: int) -> None:
@@ -221,7 +224,7 @@ async def update_calendar_export_settings(
 
 @router.get("/me/devices", response_model=List[TrustedDeviceResponse])
 async def list_trusted_devices(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user_session_only),
     db: AsyncSession = Depends(get_db),
 ):
     await _purge_expired_devices(db, current_user.id)
@@ -235,7 +238,7 @@ async def list_trusted_devices(
 
 @router.delete("/me/devices", status_code=status.HTTP_204_NO_CONTENT)
 async def revoke_all_trusted_devices(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user_session_only),
     db: AsyncSession = Depends(get_db),
 ):
     await db.execute(delete(TrustedDevice).where(TrustedDevice.user_id == current_user.id))
@@ -245,7 +248,7 @@ async def revoke_all_trusted_devices(
 @router.delete("/me/devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def revoke_trusted_device(
     device_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user_session_only),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
@@ -261,12 +264,96 @@ async def revoke_trusted_device(
     await db.commit()
 
 
+# ── Personal access tokens (session auth only — a PAT cannot manage PATs) ───
+
+@router.post("/me/tokens", response_model=PatCreateResponse, status_code=status.HTTP_201_CREATED)
+async def create_personal_access_token(
+    data: PatCreateRequest,
+    current_user: User = Depends(get_current_user_session_only),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(PersonalAccessToken).where(PersonalAccessToken.user_id == current_user.id)
+    )
+    if len(result.scalars().all()) >= MAX_PATS_PER_USER:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Token limit reached")
+
+    token = generate_pat()
+    pat = PersonalAccessToken(
+        user_id=current_user.id,
+        token_hash=hash_pat(token),
+        token_prefix=pat_display_prefix(token),
+        name=data.name,
+        scope=data.scope,
+        expires_at=pat_expiry(data.expires_in_days),
+    )
+    db.add(pat)
+    await db.flush()
+    await db.refresh(pat)
+
+    return PatCreateResponse(
+        token=token,
+        id=pat.id,
+        name=pat.name,
+        token_prefix=pat.token_prefix,
+        scope=pat.scope,
+        expires_at=pat.expires_at,
+        last_used_at=pat.last_used_at,
+        created_at=pat.created_at,
+    )
+
+
+@router.get("/me/tokens", response_model=List[PatResponse])
+async def list_personal_access_tokens(
+    current_user: User = Depends(get_current_user_session_only),
+    db: AsyncSession = Depends(get_db),
+):
+    # Expired tokens are NOT purged: they stay listed (marked expired in the
+    # UI) so the user can see and clean them up; auth rejects them anyway.
+    result = await db.execute(
+        select(PersonalAccessToken)
+        .where(PersonalAccessToken.user_id == current_user.id)
+        .order_by(PersonalAccessToken.created_at.desc())
+    )
+    return result.scalars().all()
+
+
+@router.delete("/me/tokens", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_all_personal_access_tokens(
+    current_user: User = Depends(get_current_user_session_only),
+    db: AsyncSession = Depends(get_db),
+):
+    await db.execute(
+        delete(PersonalAccessToken).where(PersonalAccessToken.user_id == current_user.id)
+    )
+    await db.commit()
+
+
+@router.delete("/me/tokens/{token_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_personal_access_token(
+    token_id: int,
+    current_user: User = Depends(get_current_user_session_only),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(PersonalAccessToken).where(
+            PersonalAccessToken.id == token_id,
+            PersonalAccessToken.user_id == current_user.id,
+        )
+    )
+    pat = result.scalar_one_or_none()
+    if pat is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Token not found")
+    await db.delete(pat)
+    await db.commit()
+
+
 # ── TOTP management (requires full authentication) ──────────────────────────
 
 @router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
 async def change_password(
     data: ChangePasswordRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user_session_only),
     db: AsyncSession = Depends(get_db),
 ):
     if not verify_password(data.current_password, current_user.hashed_password):
@@ -274,13 +361,15 @@ async def change_password(
     if len(data.new_password) < 8:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Password must be at least 8 characters")
     current_user.hashed_password = hash_password(data.new_password)
-    # A password change invalidates every remembered browser.
+    # A password change invalidates every remembered browser. Personal access
+    # tokens deliberately survive: they don't derive from the password and are
+    # meant for long-lived automations (same convention as GitHub PATs).
     await db.execute(delete(TrustedDevice).where(TrustedDevice.user_id == current_user.id))
     await db.commit()
 
 
 @router.post("/totp/setup", response_model=TotpSetupResponse)
-async def totp_setup(current_user: User = Depends(get_current_user)):
+async def totp_setup(current_user: User = Depends(get_current_user_session_only)):
     """Generate a new TOTP secret + provisioning URI. Does NOT enable TOTP yet."""
     secret = generate_totp_secret()
     uri = get_totp_uri(secret, current_user.username, issuer=settings.app_name)
@@ -290,7 +379,7 @@ async def totp_setup(current_user: User = Depends(get_current_user)):
 @router.post("/totp/enable", response_model=UserResponse)
 async def totp_enable(
     data: TotpEnableRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user_session_only),
     db: AsyncSession = Depends(get_db),
 ):
     """Verify the first TOTP code and activate 2FA for the account."""
@@ -307,7 +396,7 @@ async def totp_enable(
 @router.post("/totp/disable", response_model=UserResponse)
 async def totp_disable(
     data: TotpDisableRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user_session_only),
     db: AsyncSession = Depends(get_db),
 ):
     """Disable TOTP after confirming the account password."""

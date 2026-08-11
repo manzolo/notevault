@@ -305,6 +305,23 @@ export interface TotpSetupData {
   otpauth_url: string;
 }
 
+export type PatScope = 'read' | 'read_write';
+
+export interface PersonalAccessToken {
+  id: number;
+  name: string;
+  token_prefix: string;
+  scope: PatScope;
+  expires_at: string | null;
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export interface PersonalAccessTokenCreated extends PersonalAccessToken {
+  // Plaintext token, returned exactly once at creation time.
+  token: string;
+}
+
 export interface MatchingAttachment {
   id: number;
   note_id: number;

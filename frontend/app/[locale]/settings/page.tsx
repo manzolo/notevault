@@ -8,12 +8,13 @@ import { useAuth } from '@/hooks/useAuth';
 import {
   setupTotp, enableTotp, disableTotp, changePassword,
   listTrustedDevices, revokeTrustedDevice, revokeAllTrustedDevices, getDeviceId,
+  listApiTokens, createApiToken, revokeApiToken, revokeAllApiTokens,
 } from '@/lib/auth';
 import Button from '@/components/common/Button';
 import Input from '@/components/common/Input';
 import api from '@/lib/api';
 import { formatDate } from '@/lib/utils';
-import { TrustedDevice } from '@/lib/types';
+import { PatScope, PersonalAccessToken, TrustedDevice } from '@/lib/types';
 
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? 'dev';
 
@@ -59,6 +60,18 @@ export default function SettingsPage() {
   const [devices, setDevices] = useState<TrustedDevice[]>([]);
   const [devicesLoading, setDevicesLoading] = useState(false);
   const [revokingId, setRevokingId] = useState<number | null>(null);
+
+  // Personal access tokens state
+  const [tokens, setTokens] = useState<PersonalAccessToken[]>([]);
+  const [tokensLoading, setTokensLoading] = useState(false);
+  const [tokenRevokingId, setTokenRevokingId] = useState<number | null>(null);
+  const [showTokenForm, setShowTokenForm] = useState(false);
+  const [newTokenName, setNewTokenName] = useState('');
+  const [newTokenScope, setNewTokenScope] = useState<PatScope>('read');
+  const [newTokenExpiry, setNewTokenExpiry] = useState<'30' | '90' | '365' | 'never'>('90');
+  const [creatingToken, setCreatingToken] = useState(false);
+  const [createdToken, setCreatedToken] = useState<string | null>(null);
+  const [tokenCopied, setTokenCopied] = useState(false);
 
   // Notification settings state
   const [telegramChatId, setTelegramChatId] = useState('');
@@ -155,6 +168,85 @@ export default function SettingsPage() {
       toast.error(t('devicesError'));
     } finally {
       setRevokingId(null);
+    }
+  };
+
+  // ── Personal access tokens ──
+  useEffect(() => {
+    if (!user) return;
+    setTokensLoading(true);
+    listApiTokens()
+      .then(setTokens)
+      .catch(() => toast.error(t('tokensError')))
+      .finally(() => setTokensLoading(false));
+  }, [user?.id]);
+
+  const handleCreateToken = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreatingToken(true);
+    try {
+      const created = await createApiToken(
+        newTokenName.trim(),
+        newTokenScope,
+        newTokenExpiry === 'never' ? null : (Number(newTokenExpiry) as 30 | 90 | 365),
+      );
+      const { token, ...metadata } = created;
+      setTokens((prev) => [metadata, ...prev]);
+      setCreatedToken(token);
+      setShowTokenForm(false);
+      setNewTokenName('');
+      setNewTokenScope('read');
+      setNewTokenExpiry('90');
+      toast.success(t('tokenCreated'));
+    } catch (err: any) {
+      toast.error(err?.response?.status === 409 ? t('tokensLimitReached') : t('tokensCreateError'));
+    } finally {
+      setCreatingToken(false);
+    }
+  };
+
+  const handleCopyCreatedToken = async () => {
+    if (!createdToken) return;
+    try {
+      await navigator.clipboard.writeText(createdToken);
+    } catch {
+      // Fallback for HTTP / non-secure contexts where clipboard API is unavailable
+      const ta = document.createElement('textarea');
+      ta.value = createdToken;
+      ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setTokenCopied(true);
+    setTimeout(() => setTokenCopied(false), 2000);
+  };
+
+  const handleRevokeToken = async (tokenId: number) => {
+    setTokenRevokingId(tokenId);
+    try {
+      await revokeApiToken(tokenId);
+      setTokens((prev) => prev.filter((tk) => tk.id !== tokenId));
+      toast.success(t('tokenRevoked'));
+    } catch {
+      toast.error(t('tokensRevokeError'));
+    } finally {
+      setTokenRevokingId(null);
+    }
+  };
+
+  const handleRevokeAllTokens = async () => {
+    setTokenRevokingId(-1);
+    try {
+      await revokeAllApiTokens();
+      setTokens([]);
+      toast.success(t('tokensRevokedAll'));
+    } catch {
+      toast.error(t('tokensRevokeError'));
+    } finally {
+      setTokenRevokingId(null);
     }
   };
 
@@ -605,6 +697,154 @@ export default function SettingsPage() {
           )}
         </div>
       )}
+
+      {/* ── Personal access tokens ── */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 mt-6">
+        <div className="flex items-start justify-between mb-4 gap-4">
+          <div>
+            <h2 className="text-lg font-semibold">{t('tokensTitle')}</h2>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{t('tokensDesc')}</p>
+          </div>
+          {tokens.length > 0 && (
+            <Button
+              variant="ghost-danger"
+              onClick={handleRevokeAllTokens}
+              loading={tokenRevokingId === -1}
+            >
+              {t('tokensRevokeAll')}
+            </Button>
+          )}
+        </div>
+
+        {createdToken && (
+          <div className="mb-4 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 p-4 space-y-2">
+            <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
+              {t('tokensCreatedWarning')}
+            </p>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value={createdToken}
+                className="flex-1 text-xs font-mono bg-white dark:bg-gray-700 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2 text-gray-700 dark:text-gray-200 select-all min-w-0"
+                onFocus={(e) => e.target.select()}
+              />
+              <Button variant="secondary" onClick={handleCopyCreatedToken}>
+                {tokenCopied ? t('tokensCopied') : t('tokensCopy')}
+              </Button>
+              <Button variant="ghost" onClick={() => setCreatedToken(null)}>
+                {t('tokensDismiss')}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {!showTokenForm ? (
+          <div className="mb-4">
+            <Button variant="secondary" onClick={() => setShowTokenForm(true)}>
+              {t('tokensNew')}
+            </Button>
+          </div>
+        ) : (
+          <form onSubmit={handleCreateToken} className="mb-4 space-y-3 max-w-sm">
+            <Input
+              label={t('tokensName')}
+              value={newTokenName}
+              onChange={(e) => setNewTokenName(e.target.value)}
+              required
+              maxLength={100}
+              placeholder={t('tokensNamePlaceholder')}
+            />
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                {t('tokensScope')}
+              </label>
+              <select
+                value={newTokenScope}
+                onChange={(e) => setNewTokenScope(e.target.value as PatScope)}
+                className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
+              >
+                <option value="read">{t('tokensScopeRead')}</option>
+                <option value="read_write">{t('tokensScopeReadWrite')}</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                {t('tokensExpiry')}
+              </label>
+              <select
+                value={newTokenExpiry}
+                onChange={(e) => setNewTokenExpiry(e.target.value as '30' | '90' | '365' | 'never')}
+                className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
+              >
+                <option value="30">{t('tokensExpiry30')}</option>
+                <option value="90">{t('tokensExpiry90')}</option>
+                <option value="365">{t('tokensExpiry365')}</option>
+                <option value="never">{t('tokensExpiryNever')}</option>
+              </select>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="secondary" type="submit" loading={creatingToken}>
+                {t('tokensCreate')}
+              </Button>
+              <Button variant="secondary" type="button" onClick={() => setShowTokenForm(false)}>
+                {t('cancel')}
+              </Button>
+            </div>
+          </form>
+        )}
+
+        {tokensLoading ? (
+          <p className="text-sm text-gray-500 dark:text-gray-400">{t('tokensLoading')}</p>
+        ) : tokens.length === 0 ? (
+          <p className="text-sm text-gray-500 dark:text-gray-400">{t('tokensEmpty')}</p>
+        ) : (
+          <ul className="divide-y divide-gray-100 dark:divide-gray-700">
+            {tokens.map((token) => {
+              const expired = token.expires_at !== null && new Date(token.expires_at) < new Date();
+              return (
+                <li key={token.id} className="flex items-center justify-between gap-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium truncate">
+                      {token.name}
+                      <span className="ml-2 font-mono text-xs text-gray-400 dark:text-gray-500">
+                        {token.token_prefix}…
+                      </span>
+                      <span className={`ml-2 text-xs font-medium px-2 py-0.5 rounded-full ${
+                        token.scope === 'read_write'
+                          ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
+                          : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400'
+                      }`}>
+                        {token.scope === 'read_write' ? t('tokensScopeReadWrite') : t('tokensScopeRead')}
+                      </span>
+                    </p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                      {expired ? (
+                        <span className="text-red-500 dark:text-red-400">{t('tokensExpired')}</span>
+                      ) : token.expires_at ? (
+                        t('tokensExpires', { date: formatDate(token.expires_at) })
+                      ) : (
+                        t('tokensNeverExpires')
+                      )}
+                      {' · '}
+                      {token.last_used_at
+                        ? t('tokensLastUsed', { date: formatDate(token.last_used_at) })
+                        : t('tokensNeverUsed')}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost-danger"
+                    onClick={() => handleRevokeToken(token.id)}
+                    loading={tokenRevokingId === token.id}
+                  >
+                    {t('tokensRevoke')}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
 
       {/* ── App version ── */}
       <div className="mt-6 text-center">

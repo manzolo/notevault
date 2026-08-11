@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import TSVECTOR, BYTEA
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.database.connection import Base
-from app.models.enums import SecretType, AuditAction
+from app.models.enums import SecretType, AuditAction, PatScope
 
 
 class User(Base):
@@ -39,6 +39,7 @@ class User(Base):
     task_reminders = relationship("TaskReminder", back_populates="user", cascade="all, delete-orphan")
     notifications = relationship("Notification", back_populates="user", cascade="all, delete-orphan")
     trusted_devices = relationship("TrustedDevice", back_populates="user", cascade="all, delete-orphan")
+    personal_access_tokens = relationship("PersonalAccessToken", back_populates="user", cascade="all, delete-orphan")
 
 
 class TrustedDevice(Base):
@@ -54,6 +55,27 @@ class TrustedDevice(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     user = relationship("User", back_populates="trusted_devices")
+
+
+class PersonalAccessToken(Base):
+    """Long-lived opaque API token (nvp_...); stored only as a SHA-256 hash."""
+    __tablename__ = "personal_access_tokens"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash = Column(String(64), nullable=False, unique=True, index=True)  # sha256 hex of the opaque token
+    token_prefix = Column(String(12), nullable=False)  # "nvp_" + first 8 chars, for UI identification
+    name = Column(String(100), nullable=False)
+    scope = Column(
+        SAEnum(PatScope, values_callable=lambda x: [e.value for e in x]),
+        nullable=False,
+        default=PatScope.READ,
+    )
+    expires_at = Column(DateTime(timezone=True), nullable=True)  # NULL = never expires
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    user = relationship("User", back_populates="personal_access_tokens")
 
 
 class Category(Base):

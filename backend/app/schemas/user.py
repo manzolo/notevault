@@ -1,6 +1,8 @@
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+from app.models.enums import PatScope
 
 
 class UserCreate(BaseModel):
@@ -99,6 +101,30 @@ class TrustedDeviceResponse(BaseModel):
     expires_at: datetime
     last_used_at: Optional[datetime] = None
     created_at: datetime
+
+
+class PatCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    scope: PatScope = PatScope.READ
+    # None = never expires
+    expires_in_days: Optional[Literal[30, 90, 365]] = None
+
+
+class PatResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    token_prefix: str
+    scope: PatScope
+    expires_at: Optional[datetime] = None
+    last_used_at: Optional[datetime] = None
+    created_at: datetime
+
+
+class PatCreateResponse(PatResponse):
+    # Plaintext token, returned exactly once at creation time.
+    token: str
 
 
 class ChangePasswordRequest(BaseModel):

@@ -1,5 +1,8 @@
 import api from './api';
-import { LoginResponse, TokenResponse, TotpSetupData, TotpVerifyResponse, TrustedDevice, User } from './types';
+import {
+  LoginResponse, PatScope, PersonalAccessToken, PersonalAccessTokenCreated,
+  TokenResponse, TotpSetupData, TotpVerifyResponse, TrustedDevice, User,
+} from './types';
 
 const DEVICE_TOKEN_KEY = 'device_token';
 const DEVICE_ID_KEY = 'device_id';
@@ -71,6 +74,32 @@ export async function revokeTrustedDevice(deviceId: number): Promise<void> {
 export async function revokeAllTrustedDevices(): Promise<void> {
   await api.delete('/api/auth/me/devices');
   clearDeviceToken();
+}
+
+export async function listApiTokens(): Promise<PersonalAccessToken[]> {
+  const response = await api.get<PersonalAccessToken[]>('/api/auth/me/tokens');
+  return response.data;
+}
+
+export async function createApiToken(
+  name: string,
+  scope: PatScope,
+  expiresInDays: 30 | 90 | 365 | null,
+): Promise<PersonalAccessTokenCreated> {
+  const response = await api.post<PersonalAccessTokenCreated>('/api/auth/me/tokens', {
+    name,
+    scope,
+    expires_in_days: expiresInDays,
+  });
+  return response.data;
+}
+
+export async function revokeApiToken(tokenId: number): Promise<void> {
+  await api.delete(`/api/auth/me/tokens/${tokenId}`);
+}
+
+export async function revokeAllApiTokens(): Promise<void> {
+  await api.delete('/api/auth/me/tokens');
 }
 
 export async function setupTotp(): Promise<TotpSetupData> {

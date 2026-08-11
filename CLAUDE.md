@@ -84,6 +84,8 @@ In production, browser traffic hits Nginx Proxy Manager → frontend:3000. The f
 
 **Trusted devices (2FA):** `POST /api/auth/totp/verify` accepts `remember_device`; when true it mints an opaque token (stored SHA-256-hashed in `trusted_devices`, migration 042) that `POST /api/auth/login` accepts via `device_token` to skip **only** the TOTP step — the password is always verified first. Expiry slides on each use (`TRUSTED_DEVICE_EXPIRE_DAYS`, default 60). Devices are listed/revoked at `GET|DELETE /api/auth/me/devices[/{id}]`, and every device is revoked on password change and on TOTP disable. The frontend keeps `device_token` in localStorage and deliberately **preserves it across logout**.
 
+**Personal Access Tokens:** opaque `nvp_`-prefixed tokens (SHA-256 hash stored in `personal_access_tokens`, migration 043), resolved in `get_current_user` (`security/dependencies.py`) before JWT verification. Scopes: `read` (GET/HEAD/OPTIONS only, 403 otherwise) or `read_write`. Optional expiry chosen at creation (30/90/365 days or never). PATs deliberately **survive password changes** (unlike trusted devices) and are rejected with 403 on credential-management endpoints (`get_current_user_session_only`: change-password, TOTP setup/enable/disable, `me/devices*`, `me/tokens*`). Managed via `GET|POST|DELETE /api/auth/me/tokens[/{id}]` and Settings → API tokens (plaintext shown exactly once at creation). Max 25 per user. Rate-limit key for PAT requests is `pat:{sha256[:16]}` (`security/rate_limit.py`). Note: a `read` PAT can also read secret values — the token creator opts into that.
+
 **Secrets encryption:** `MASTER_KEY` env var → `master_key_bytes` (32B) → `AESGCM`. Changing `MASTER_KEY` makes all existing secrets unreadable.
 
 ### Frontend (`frontend/`)

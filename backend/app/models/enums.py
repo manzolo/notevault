@@ -12,6 +12,11 @@ class SecretType(str, enum.Enum):
     OTHER = "other"
 
 
+class PatScope(str, enum.Enum):
+    READ = "read"
+    READ_WRITE = "read_write"
+
+
 class AuditAction(str, enum.Enum):
     NOTE_CREATE = "note_create"
     NOTE_UPDATE = "note_update"
