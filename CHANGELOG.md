@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.17.0] - 2026-08-11
+### Added
+- **Personal Access Tokens** for programmatic API access: create and manage `nvp_`-prefixed API tokens from Settings → **API tokens**. Each token has a scope — **read only** (GET/HEAD/OPTIONS, anything else returns 403) or **read and write** — and an expiry chosen at creation (30/90/365 days or never). The plaintext value is shown exactly once; only a SHA-256 hash is stored (new `personal_access_tokens` table, migration 043). Max 25 tokens per user.
+- Token list in Settings shows name, `nvp_…` prefix, scope badge, expiry (expired tokens stay listed and marked) and last use, with per-token and "revoke all" buttons.
+- PATs authenticate like a Bearer JWT (`Authorization: Bearer nvp_...`) but are rejected on credential-management endpoints (change password, TOTP setup/disable, trusted devices, token management itself). Unlike trusted devices, PATs deliberately **survive password changes** — they are meant for long-lived automations.
+### Changed
+- Rate limiting: PAT requests are keyed per-token (`pat:{hash}`) instead of silently falling back to the client IP.
+- Audit log: `/me/tokens` request bodies are redacted as defense-in-depth.
+
 ## [0.16.15] - 2026-07-26
 ### Added
 - 2FA: **"Remember this device"** checkbox on the TOTP step of the login form. A remembered browser skips the 6-digit code for 60 days (`TRUSTED_DEVICE_EXPIRE_DAYS`, `0` disables it) — the account password is still required at every login. The window slides forward on each use, so an actively used browser never asks again.
