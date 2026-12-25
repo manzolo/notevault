@@ -16,7 +16,7 @@ from app.database.connection import get_db
 from app.api.attachment_folders import _build_tree as _build_folder_tree, _load_all_folders as _load_attachment_folders
 from app.models.database import Attachment, AttachmentFolder, Bookmark, Event, EventAttachment, Note, NoteField, Secret, ShareToken, Tag, Task, User
 from app.schemas.note import NoteResponse
-from app.security.auth import verify_token
+from app.security.auth import verify_access_token
 from app.security.dependencies import get_current_user
 from app.security.encryption import get_encryption
 from app.security.rate_limit import limiter
@@ -48,7 +48,7 @@ async def get_current_user_optional(
     """Return the authenticated user if a valid Bearer token is provided, else None."""
     if credentials is None:
         return None
-    payload = verify_token(credentials.credentials)
+    payload = verify_access_token(credentials.credentials)
     if payload is None:
         return None
     user_id = payload.get("sub")

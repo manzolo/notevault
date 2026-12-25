@@ -143,3 +143,64 @@ async def test_me_includes_totp_enabled(client: AsyncClient, registered_user):
     assert resp.status_code == 200
     assert "totp_enabled" in resp.json()
     assert resp.json()["totp_enabled"] is False
+
+
+# ── The partial token proves the password only ──────────────────────────────
+
+async def _partial_token(client: AsyncClient, registered_user) -> tuple[str, str]:
+    """Enable TOTP, log in with the password only; return (partial_token, secret)."""
+    secret = await _enable_totp_for_user(client, registered_user["headers"])
+    resp = await client.post("/api/auth/login", json={
+        "username": "totpuser", "password": registered_user["password"],
+    })
+    return resp.json()["partial_token"], secret
+
+
+@pytest.mark.parametrize("method,path,body", [
+    ("GET", "/api/auth/me", None),
+    ("GET", "/api/notes", None),
+    ("POST", "/api/auth/me/tokens", {"name": "x", "scope": "read"}),
+    ("POST", "/api/auth/totp/disable", {"password": "securepassword123"}),
+    ("POST", "/api/auth/change-password", {
+        "current_password": "securepassword123", "new_password": "anotherpassword123",
+    }),
+])
+async def test_partial_token_is_not_a_session(client: AsyncClient, registered_user, method, path, body):
+    partial_token, _ = await _partial_token(client, registered_user)
+
+    resp = await client.request(
+        method, path, headers={"Authorization": f"Bearer {partial_token}"}, json=body,
+    )
+    assert resp.status_code == 401
+
+
+async def test_partial_token_cannot_open_users_only_share(client: AsyncClient, registered_user):
+    headers = registered_user["headers"]
+    note = await client.post("/api/notes", headers=headers, json={"title": "Private", "content": "x"})
+    assert note.status_code == 201
+    share = await client.post(
+        f"/api/notes/{note.json()['id']}/share", headers=headers, json={"visibility": "users"},
+    )
+    assert share.status_code == 201
+    url = f"/api/share/{share.json()['token']}"
+    partial_token, _ = await _partial_token(client, registered_user)
+
+    anonymous = await client.get(url)
+    partial = await client.get(url, headers={"Authorization": f"Bearer {partial_token}"})
+    full = await client.get(url, headers=headers)
+
+    assert full.status_code == 200
+    assert anonymous.status_code in (401, 403)
+    assert partial.status_code == anonymous.status_code
+
+
+async def test_token_from_totp_verify_is_a_session(client: AsyncClient, registered_user):
+    partial_token, secret = await _partial_token(client, registered_user)
+    resp = await client.post("/api/auth/totp/verify", json={
+        "partial_token": partial_token, "code": pyotp.TOTP(secret).now(),
+    })
+
+    me = await client.get(
+        "/api/auth/me", headers={"Authorization": f"Bearer {resp.json()['access_token']}"},
+    )
+    assert me.status_code == 200

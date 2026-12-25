@@ -32,3 +32,16 @@ def verify_token(token: str) -> Optional[dict]:
         return jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
     except jwt.exceptions.InvalidTokenError:
         return None
+
+
+def verify_access_token(token: str) -> Optional[dict]:
+    """Like verify_token, but only for tokens that grant access.
+
+    Login hands out a short-lived "partial" JWT before the TOTP step: it is
+    signed with the same key but proves the password only, so it must never
+    authenticate anything except POST /api/auth/totp/verify.
+    """
+    payload = verify_token(token)
+    if payload is None or payload.get("partial"):
+        return None
+    return payload

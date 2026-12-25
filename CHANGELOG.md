@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.17.1] - 2026-12-26
+### Security
+- **2FA bypass fixed**: the 5-minute partial token returned by login before the TOTP step was accepted as a full session token by every authenticated endpoint, so knowing the password was enough to skip 2FA. It is now valid only for `POST /api/auth/totp/verify`. Affected versions: 0.4.0 to 0.17.0. Reported by Ugur Celik (@ucsurf).
+- **Audit log**: request bodies under `/api/auth/` are no longer logged. Until now they contained plaintext passwords, TOTP secrets and tokens: after upgrading, purge the old backend logs and rotate the credentials they may contain.
+
 ## [0.17.0] - 2026-08-11
 ### Added
 - **Personal Access Tokens** for programmatic API access: create and manage `nvp_`-prefixed API tokens from Settings → **API tokens**. Each token has a scope — **read only** (GET/HEAD/OPTIONS, anything else returns 403) or **read and write** — and an expiry chosen at creation (30/90/365 days or never). The plaintext value is shown exactly once; only a SHA-256 hash is stored (new `personal_access_tokens` table, migration 043). Max 25 tokens per user.

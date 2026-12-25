@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.database.connection import get_db
 from app.models.database import PersonalAccessToken, User
 from app.models.enums import PatScope
-from app.security.auth import verify_token
+from app.security.auth import verify_access_token
 from app.security.pat import hash_pat, is_pat
 
 security = HTTPBearer()
@@ -61,7 +61,7 @@ async def get_current_user(
     if is_pat(token):
         return await _resolve_pat_user(request, token, db)
 
-    payload = verify_token(token)
+    payload = verify_access_token(token)
     if payload is None:
         raise _credentials_exception()
 

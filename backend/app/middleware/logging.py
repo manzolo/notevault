@@ -13,7 +13,9 @@ class AuditLoggingMiddleware:
     corrupts python-multipart's streaming parser for large file uploads.
     """
 
-    REDACT_PATHS = ["/secrets", "/me/tokens"]
+    # Bodies of these paths are never logged. /api/auth/ as a whole: they carry
+    # passwords, TOTP secrets and codes, partial and trusted-device tokens.
+    REDACT_PATHS = ["/secrets", "/api/auth/"]
 
     def __init__(self, app):
         self.app = app
